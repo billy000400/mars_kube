@@ -1,0 +1,60 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pod-mars-billy
+  labels:
+    app: mars
+spec:
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+        - matchExpressions:
+          - key: nvidia.com/gpu.product
+            operator: In
+            values:
+              - NVIDIA-GeForce-RTX-3090
+              - NVIDIA-GeForce-RTX-4090
+              - NVIDIA-A10
+  containers:
+  - name: container
+    image: pytorch/pytorch:2.9.0-cuda13.0-cudnn9-devel
+    command: ["/bin/bash", "-c"]
+    args:
+      - |
+        export PATH=$HOME/.local/bin:$PATH
+        # Install Claude Code only if it's not already on the volume
+        command -v claude >/dev/null 2>&1 || curl -fsSL https://claude.ai/install.sh | bash
+        # Persist PATH for interactive `kubectl exec` shells
+        grep -q '.local/bin' "$HOME/.bashrc" 2>/dev/null || \
+          echo 'export PATH=$HOME/.local/bin:$PATH' >> "$HOME/.bashrc"
+        apt-get update
+        apt-get install tmux curl tree git -y
+        curl -fsSL https://claude.ai/install.sh | bash
+        sleep infinity
+    env:
+    - name: HOME
+      value: /mars-vol
+    resources:
+      limits:
+        memory: 32Gi
+        cpu: "8"
+        nvidia.com/gpu: 1
+      requests:
+        memory: 32Gi
+        cpu: "8"
+        nvidia.com/gpu: 1
+    volumeMounts:
+    - mountPath: /mars-vol
+      name: mars-vol
+    - mountPath: /mars-vol/.ssh        # under HOME so git/ssh finds keys at ~/.ssh
+      name: git-ssh
+      readOnly: true
+  volumes:
+    - name: mars-vol
+      persistentVolumeClaim:
+        claimName: mars-vol
+    - name: git-ssh
+      secret:
+        secretName: git-ssh
+        defaultMode: 0400
